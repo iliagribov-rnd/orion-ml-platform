@@ -1,0 +1,22 @@
+[project]
+name = "common"
+version = "0.1.0"
+description = "Shared utilities for Orion services (settings, otel, logging)"
+readme = "README.md"
+authors = [
+    { name = "Ilia", email = "ilyagr.ml.rnd@gmail.com" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "structlog>=24.4",
+    "opentelemetry-api>=1.28",
+    "opentelemetry-sdk>=1.28",
+    "opentelemetry-exporter-otlp-proto-http>=1.28",
+    "opentelemetry-instrumentation-fastapi>=0.49b0",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.18,<0.9.0"]
+build-backend = "uv_build"

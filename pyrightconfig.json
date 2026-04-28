@@ -1,0 +1,16 @@
+{
+  "venvPath": ".",
+  "venv": ".venv",
+  "extraPaths": [
+    "libs/common/src",
+    "services/gateway/src",
+    "services/inference/src",
+    "services/orchestrator/src",
+    "services/agent/src"
+  ],
+  "reportUnknownMemberType": "none",
+  "reportUnknownVariableType": "none",
+  "reportUnknownArgumentType": "none",
+  "reportUnusedCallResult": "none",
+  "reportDeprecated": "none"
+}

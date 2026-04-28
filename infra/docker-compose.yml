@@ -1,0 +1,155 @@
+name: orion
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: orion-postgres
+    restart: unless-stopped
+    environment:
+        POSTGRES_USER: orion
+        POSTGRES_PASSWORD: orion
+        POSTGRES_DB: orion
+    ports:
+        - "5432:5432"
+    volumes:
+        - postgres-data:/var/lib/postgresql/data
+        - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+        test: ["CMD-SHELL", "pg_isready -U orion -d orion"]
+        interval: 5s
+        timeout: 3s
+        retries: 10
+    deploy:
+        resources:
+            limits:
+                memory: 1G
+
+  redis:
+    image: redis:7-alpine
+    container_name: orion-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+        - "6379:6379"
+    healthcheck:
+        test: ["CMD", "redis-cli", "ping"]
+        interval: 5s
+        timeout: 3s
+        retries: 10
+    deploy:
+        resources:
+            limits:
+                memory: 256M
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    container_name: orion-redpanda
+    restart: unless-stopped
+    command:
+        - redpanda
+        - start
+        - --smp=1
+        - --memory=800M
+        - --reserve-memory=0M
+        - --overprovisioned
+        - --node-id=0
+        - --check=false
+        - --kafka-addr=PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:19092
+        - --advertise-kafka-addr=PLAINTEXT://redpanda:9092,OUTSIDE://localhost:19092
+        - --rpc-addr=0.0.0.0:33145
+        - --advertise-rpc-addr=redpanda:33145
+    ports:
+        - "19092:19092"
+        - "9644:9644"
+    volumes:
+        - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+        test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+        interval: 10s
+        timeout: 5s
+        retries: 10
+    deploy:
+        resources:
+            limits:
+                memory: 1G
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.111.0
+    container_name: orion-otel-collector
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+        - ./otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+        - "4318:4318"
+        - "8889:8889"
+    healthcheck:
+        test: ["CMD", "nc", "-z", "localhost", "4318"]
+        interval: 10s
+        timeout: 3s
+        retries: 5
+    deploy:
+        resources:
+            limits:
+                memory: 256M
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    container_name: orion-prometheus
+    restart: unless-stopped
+    command:
+        - --config.file=/etc/prometheus/prometheus.yml
+        - --storage.tsdb.path=/prometheus
+        - --storage.tsdb.retention.time=7d
+        - --web.enable-lifecycle
+    ports:
+        - "9090:9090"
+    volumes:
+        - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+        - prometheus-data:/prometheus
+    extra_hosts:
+        # allow scraping native host services (gateway:8001, inference:8002, ...)
+        - "host.docker.internal:host-gateway"
+    healthcheck:
+        test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/ready"]
+        interval: 10s
+        timeout: 3s
+        retries: 5
+    deploy:
+        resources:
+            limits:
+                memory: 512M
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: orion-grafana
+    restart: unless-stopped
+    environment:
+        GF_SECURITY_ADMIN_USER: admin
+        GF_SECURITY_ADMIN_PASSWORD: admin
+        GF_USERS_ALLOW_SIGN_UP: "false"
+        GF_AUTH_ANONYMOUS_ENABLED: "true"
+        GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    ports:
+        - "3000:3000"
+    volumes:
+        - ./grafana/provisioning:/etc/grafana/provisioning:ro
+        - grafana-data:/var/lib/grafana
+    depends_on:
+        prometheus:
+            condition: service_healthy
+    healthcheck:
+        test: ["CMD-SHELL", "wget --spider -q http://localhost:3000/api/health || exit 1"]
+        interval: 10s
+        timeout: 3s
+        retries: 5
+    deploy:
+        resources:
+            limits:
+                memory: 256M
+
+volumes:
+  postgres-data:
+  redpanda-data:
+  prometheus-data:
+  grafana-data:
